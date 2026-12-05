@@ -13,8 +13,8 @@ android {
         applicationId = "com.Consnow"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "1.6.1"
+        versionCode = 13
+        versionName = "1.7.1"
         buildConfigField("String", "API_BASE_URL", "\"https://consnow-backend-production.up.railway.app/\"")
     }
 

@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
+import com.Consnow.features.onboarding.presentation.AppPermissions
 import com.Consnow.navigation.ConsnowNavHost
 import com.Consnow.ui.theme.ConsnowTheme
 import com.google.firebase.analytics.FirebaseAnalytics
@@ -43,7 +44,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        requestBatteryOptimizationExemption()
+        // New users get this explained on the permission priming screen first; after that
+        // (or for anyone who already went through it) keep the old reminder on launch.
+        if (AppPermissions.isPrimed(this)) requestBatteryOptimizationExemption()
     }
 
     private fun requestBatteryOptimizationExemption() {

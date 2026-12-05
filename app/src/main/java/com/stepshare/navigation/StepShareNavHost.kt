@@ -13,6 +13,10 @@ import com.Consnow.ConsnowApp
 import com.Consnow.features.auth.presentation.AuthScreen
 import com.Consnow.features.auth.presentation.AuthViewModel
 import com.Consnow.features.connections.presentation.ConnectScreen
+import com.Consnow.features.connections.presentation.AddFriendSheet
+import com.Consnow.features.onboarding.presentation.AppPermissions
+import com.Consnow.features.onboarding.presentation.PermissionPrimingScreen
+import com.Consnow.features.onboarding.presentation.WelcomeScreen
 import com.Consnow.features.connections.presentation.ConnectionsViewModel
 import com.Consnow.core.common.Result
 import com.Consnow.features.steps.data.cache.PeerProfileCache
@@ -27,7 +31,10 @@ import com.Consnow.features.connections.domain.model.PeerInfo
 import androidx.navigation.NavBackStackEntry
 
 object Routes {
-    const val AUTH = "auth"
+    const val WELCOME = "welcome"
+    const val AUTH = "auth?mode={mode}"
+    fun auth(register: Boolean) = "auth?mode=" + if (register) "register" else "signin"
+    const val PERMISSIONS = "permissions"
     const val HOME = "home"
     const val CONNECT = "connect"
     const val REQUESTS = "requests"
@@ -48,17 +55,20 @@ fun ConsnowNavHost() {
     )
     val authState by authViewModel.state.collectAsState()
 
-    // Auto-navigate to Home when login succeeds, clearing the auth backstack
+    // Signed in: Home (or, once per phone, the permission priming screen first),
+    // clearing Welcome / Auth from the back stack
     LaunchedEffect(authState.isLoggedIn) {
+        val current = navController.currentBackStackEntry?.destination?.route
         if (authState.isLoggedIn) {
-            navController.navigate(Routes.HOME) {
-                popUpTo(Routes.AUTH) { inclusive = true }
+            if (current != Routes.HOME && current != Routes.PERMISSIONS) {
+                navController.navigate(if (needsPermissionPriming(context)) Routes.PERMISSIONS else Routes.HOME) {
+                    popUpTo(navController.graph.id) { inclusive = true }
+                }
             }
         } else {
-            // Session ended (logout or expired token): back to login, clear the back stack
-            val current = navController.currentBackStackEntry?.destination?.route
-            if (current != null && current != Routes.AUTH) {
-                navController.navigate(Routes.AUTH) {
+            // Session ended (logout or expired token): back to Welcome, clear the back stack
+            if (current != null && current != Routes.WELCOME && current != Routes.AUTH) {
+                navController.navigate(Routes.WELCOME) {
                     popUpTo(navController.graph.id) { inclusive = true }
                 }
             }
@@ -67,12 +77,38 @@ fun ConsnowNavHost() {
 
     NavHost(
         navController = navController,
-        startDestination = if (authState.isLoggedIn) Routes.HOME else Routes.AUTH
+        startDestination = if (authState.isLoggedIn) Routes.HOME else Routes.WELCOME
     ) {
 
-        // ── Auth Screen ───────────────────────────────────────────────────────
-        composable(Routes.AUTH) {
-            AuthScreen(viewModel = authViewModel)
+        // ── Welcome ───────────────────────────────────────────────────────────
+        composable(Routes.WELCOME) {
+            WelcomeScreen(
+                onCreateAccount = { navController.navigate(Routes.auth(register = true)) },
+                onSignIn = { navController.navigate(Routes.auth(register = false)) },
+            )
+        }
+
+        // ── Auth Screen (create account / sign in) ────────────────────────────
+        composable(
+            route = Routes.AUTH,
+            arguments = listOf(navArgument("mode") { type = NavType.StringType; defaultValue = "signin" }),
+        ) { entry ->
+            val canGoBack = navController.previousBackStackEntry != null
+            val goBack: () -> Unit = { navController.popBackStack() }
+            AuthScreen(
+                viewModel = authViewModel,
+                startInRegister = entry.arguments?.getString("mode") == "register",
+                onBack = if (canGoBack) goBack else null,
+            )
+        }
+
+        // ── Permission priming (once, after sign in) ──────────────────────────
+        composable(Routes.PERMISSIONS) {
+            PermissionPrimingScreen(onDone = {
+                navController.navigate(Routes.HOME) {
+                    popUpTo(navController.graph.id) { inclusive = true }
+                }
+            })
         }
 
         // ── Home Screen ───────────────────────────────────────────────────────
@@ -136,6 +172,9 @@ fun ConsnowNavHost() {
             val isOnline by c.networkMonitor.isOnline
                 .collectAsState(initial = c.networkMonitor.isOnlineNow())
 
+            // Add friend bottom sheet (opened by Home's + button)
+            var showAddFriend by remember { mutableStateOf(false) }
+
             // Who opened my profile today (loaded when the steps card is held)
             var profileWatchers by remember { mutableStateOf<List<ProfileWatcher>>(emptyList()) }
             val watchersScope = rememberCoroutineScope()
@@ -152,16 +191,16 @@ fun ConsnowNavHost() {
                     PeerProfileCache.putName(peer.id, peer.name)
                     navController.navigate(Routes.peerSteps(peer.id))
                 },
-                onConnectClick = { navController.navigate(Routes.CONNECT) },
+                onConnectClick = { showAddFriend = true },
                 onLogout = {
                     authViewModel.logout()
-                    navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
+                    navController.navigate(Routes.WELCOME) { popUpTo(0) { inclusive = true } }
                 },
                 onDeleteAccount = {
                     stepsViewModel.deleteAccount(
                         onSuccess = {
                             authViewModel.logout()
-                            navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
+                            navController.navigate(Routes.WELCOME) { popUpTo(0) { inclusive = true } }
                         },
                         onError = {
                             // silently ignore for now — can add a Snackbar later
@@ -186,6 +225,14 @@ fun ConsnowNavHost() {
                 onMessageShown = { connectionsViewModel.consumeMessage() },
                 onRequestsClick = { navController.navigate(Routes.REQUESTS) },
             )
+
+            if (showAddFriend) {
+                AddFriendSheet(
+                    state = connectionsState,
+                    onConnect = { code -> connectionsViewModel.connect(code) },
+                    onDismiss = { showAddFriend = false },
+                )
+            }
         }
 
         // ── Connect Screen ────────────────────────────────────────────────────
@@ -292,4 +339,17 @@ private fun sharedConnectionsViewModel(
 private fun acceptOrConnect(vm: ConnectionsViewModel, peer: PeerInfo) {
     val id = peer.requestId
     if (id != null) vm.acceptRequest(id, peer.id) else vm.requestConnect(peer)
+}
+
+/**
+ * Show the permission priming screen after sign in, once per phone. Skipped (and remembered)
+ * when everything is already allowed, e.g. an existing user signing in again.
+ */
+private fun needsPermissionPriming(context: android.content.Context): Boolean {
+    if (AppPermissions.isPrimed(context)) return false
+    if (AppPermissions.allGranted(context)) {
+        AppPermissions.markPrimed(context)
+        return false
+    }
+    return true
 }
