@@ -97,6 +97,13 @@ object StepCounterLogic {
         else state
     }
 
+    /**
+     * Tracking is being switched off (sign out). The count is kept; the next reading becomes the
+     * new baseline, so steps walked while it was off are not counted for anyone.
+     */
+    fun pause(state: CounterState): CounterState =
+        state.copy(initial = null, accumulated = state.lastCount, lastTotal = -1f)
+
     /** Right after login: makes the count belong to [userId]. */
     fun claimFor(state: CounterState, userId: String): CounterState = when (state.owner) {
         userId -> state

@@ -7,7 +7,10 @@ import com.Consnow.core.datastore.TokenManager
 import com.Consnow.core.network.api.ApiService
 import com.Consnow.core.network.dto.LoginRequest
 import com.Consnow.core.network.dto.RegisterRequest
+import com.Consnow.features.auth.data.authErrorMessage
+import com.Consnow.features.auth.data.clearAccountPrefs
 import com.Consnow.features.auth.domain.AuthRepository
+import com.Consnow.features.auth.domain.LogoutCleanup
 import com.Consnow.features.steps.data.sensor.StepCounterService
 import android.content.Context
 import com.google.firebase.analytics.FirebaseAnalytics
@@ -42,7 +45,7 @@ class AuthRepositoryImpl(
                 }
                 Result.Success(Unit)
             } else {
-                Result.Error(response.errorBody()?.string() ?: "Registration failed", response.code())
+                Result.Error(authErrorMessage(response.code(), response.errorBody()?.string()), response.code())
             }
         } catch (e: Exception) {
             android.util.Log.e("ConsnowAuth", "register failed", e)
@@ -73,7 +76,7 @@ class AuthRepositoryImpl(
                 }
                 Result.Success(Unit)
             } else {
-                Result.Error(response.errorBody()?.string() ?: "Login failed", response.code())
+                Result.Error(authErrorMessage(response.code(), response.errorBody()?.string()), response.code())
             }
         } catch (e: Exception) {
             android.util.Log.e("ConsnowAuth", "login failed", e)
@@ -82,15 +85,19 @@ class AuthRepositoryImpl(
     }
 
     override suspend fun logout() {
-        // Stop connect-request pushes reaching this phone for the signed-out account (best effort)
-        kotlinx.coroutines.withTimeoutOrNull(3_000) {
-            runCatching { apiService.registerPushToken(com.Consnow.core.network.dto.FcmTokenRequest(null)) }
-        }
-        tokenManager.clearSession()
-        // Friends list cache: the next account on this phone must not see this one's friends
-        context.getSharedPreferences("connections_cache", android.content.Context.MODE_PRIVATE).edit().clear().apply()
-        PeerProfileCache.clear() // next account on this phone must not see old friends' data
-        FirebaseAnalytics.getInstance(context).setUserId(null)
+        LogoutCleanup(
+            // Stop connect-request pushes reaching this phone for the signed-out account
+            unregisterPush = { apiService.registerPushToken(com.Consnow.core.network.dto.FcmTokenRequest(null)) },
+            stopTracking = { StepCounterService.stop(context) },
+            clearSession = { tokenManager.clearSession() },
+            clearLocalData = {
+                // The next account on this phone must not see this one's friends or activity
+                context.getSharedPreferences("connections_cache", Context.MODE_PRIVATE).edit().clear().apply()
+                PeerProfileCache.clear()
+                clearAccountPrefs(context.getSharedPreferences("consnow_prefs", Context.MODE_PRIVATE))
+                FirebaseAnalytics.getInstance(context).setUserId(null)
+            },
+        ).run()
     }
 
     override suspend fun isLoggedIn(): Boolean = tokenManager.getToken() != null

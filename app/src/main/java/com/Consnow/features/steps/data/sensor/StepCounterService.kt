@@ -93,6 +93,7 @@ class StepCounterService : Service(), SensorEventListener {
         // Boot counter and time of the last sensor reading (see CounterState)
         private const val KEY_BOOT_COUNT = "sensor_boot_count"
         private const val KEY_LAST_READING_AT = "last_reading_at"
+        private const val KEY_PAUSED = "tracking_paused"
         const val SYNC_INTERVAL_MS = 1_000L
         const val SYNC_DEBOUNCE_MS = 1_000L
         // 15s of no steps = inactive (was 60s; reduced so friends see
@@ -111,6 +112,9 @@ class StepCounterService : Service(), SensorEventListener {
         }
 
         fun stop(context: Context) {
+            // Remembered so that the next start does not count the time in between
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_PAUSED, true).apply()
             context.stopService(Intent(context, StepCounterService::class.java))
         }
 
@@ -438,6 +442,11 @@ class StepCounterService : Service(), SensorEventListener {
             bootCount = if (prefs.contains(KEY_BOOT_COUNT)) prefs.getInt(KEY_BOOT_COUNT, 0) else null,
             lastReadingAt = prefs.getLong(KEY_LAST_READING_AT, 0L),
         )
+        if (prefs.getBoolean(KEY_PAUSED, false)) {
+            counter = StepCounterLogic.pause(counter)
+            saveState()
+            prefs.edit().remove(KEY_PAUSED).apply()
+        }
     }
 
     private fun saveState() {
