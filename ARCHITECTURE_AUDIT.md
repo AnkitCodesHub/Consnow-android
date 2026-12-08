@@ -1,6 +1,6 @@
 # CONSNow Android — Architecture Audit
 
-**Date:** 8 Dec 2026 · **Status:** B1–B4 approved and applied on branch `refactor/architecture` (staged, not committed; 79/79 tests and both builds pass; device test passed, reported by Ankit). B5–B7 not approved. Sections 1–3 and "Today" describe the layout **before** the change.
+**Date:** 8 Dec 2026 · **Status:** B1–B4 approved and applied on branch `refactor/architecture`, committed as `ecfd9e7` (79/79 tests and both builds passed; device test passed, reported by Ankit). Login/logout fixes followed in `17f338f` (100/100 tests; phone check passed, reported by Ankit). B5–B7 not approved. Sections 1–3 and "Today" describe the layout **before** the change.
 **Audited:** branch `qa/android-comprehensive`, commit `bc913b47a0c0058c5566d4587ed556d22a589113`.
 **Pre-existing uncommitted change (preserved):** `app/src/test/java/com/Consnow/features/steps/data/sensor/StepCounterLogicTest.kt` (two blank lines).
 **Method:** code reading and static import analysis. Nothing was built or run: no Android SDK is available to the auditing agent.
