@@ -4,20 +4,30 @@ Kotlin + Jetpack Compose step-sharing app.
 
 ## Architecture
 
+Single Gradle module, organised by feature. Sources are in `app/src/main/java/com/Consnow/`.
+
 ```
-app/
-  core/
-    database/     — Room DB, DAOs, entities
-    network/      — Retrofit API service, DTOs, auth interceptor
-    datastore/    — DataStore token manager
-    common/       — Result wrapper
-  features/
-    auth/         — Login/register flow
-    connections/  — Peer connection via 6-char code
-    steps/        — Step counting, local storage, sync, peer viewing
-  navigation/     — Compose NavHost
-  ui/theme/       — Material 3 theme
+core/
+  common/         Result wrapper, time helpers
+  network/        Retrofit API service, DTOs, interceptors, socket
+  database/       Room database, DAOs, entities
+  datastore/      Session token and flags
+  peer/           Cached friend profiles
+  permissions/    Permission checks
+  designsystem/   Theme and shared components
+features/
+  auth/           Sign up, sign in, sign out
+  onboarding/     Welcome and permission screens
+  connections/    Connect by code, requests, disconnect
+  steps/          Step counting, local storage, sync
+  devicestatus/   Lock, unlock and online status
+  friendstatus/   Friend profile and live friend statuses
+  watchers/       "Seen by"
+  home/           Home screen
+navigation/       Compose NavHost
 ```
+
+Details and dependency rules: `ARCHITECTURE_AUDIT.md`. Tests mirror these packages under `app/src/test/`.
 
 ## Data Flow
 
